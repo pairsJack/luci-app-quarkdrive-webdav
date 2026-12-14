@@ -1,0 +1,57 @@
+name: Build LuCI package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: OpenWrt 24.10.5 aarch64_cortex-a53
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build LuCI package
+        uses: openwrt/gh-action-sdk@v11
+        env:
+          ARCH: aarch64_cortex-a53-24.10.5
+          FEED_DIR: ${{ github.workspace }}
+          PACKAGES: luci-app-quarkdrive-webdav
+          NO_SHFMT_CHECK: true
+          NO_REFRESH_CHECK: true
+          V: sc
+
+      - name: Collect package
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          package_dir="bin/packages/aarch64_cortex-a53/action"
+          packages=(
+            "$package_dir"/luci-app-quarkdrive-webdav_*.ipk
+            "$package_dir"/luci-app-quarkdrive-webdav-[0-9]*.apk
+          )
+
+          if ((${#packages[@]} == 0)); then
+            echo "::error::LuCI package was not found in $package_dir"
+            exit 1
+          fi
+
+          mkdir -p release
+          cp "${packages[@]}" release/
+          cd release
+          sha256sum * > sha256sums.txt
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-quarkdrive-webdav-openwrt-24.10.5-aarch64_cortex-a53
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
